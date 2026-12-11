@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 public class JugadorRepository {
 
@@ -31,22 +32,19 @@ public class JugadorRepository {
         return Collections.unmodifiableList(new ArrayList<>(jugadores));
     }
 
-    public Jugador buscarPorRut(String rut) {
+    public Optional<Jugador> buscarPorRut(String rut) {
         if (rut == null) {
-            return null;
+            return Optional.empty();
         }
         String rutBuscado = ValidadorUtil.normalizarRut(rut.trim());
-        for (Jugador jugador : jugadores) {
-            if (jugador.getRut().equalsIgnoreCase(rutBuscado)) {
-                return jugador;
-            }
-        }
-        return null;
+        return jugadores.stream()
+                .filter(jugador -> jugador.getRut().equalsIgnoreCase(rutBuscado))
+                .findFirst();
     }
 
     public void registrar(Jugador jugador) throws PersistenciaException {
         validar(jugador);
-        if (buscarPorRut(jugador.getRut()) != null || jugadorDAO.existePorRut(jugador.getRut())) {
+        if (buscarPorRut(jugador.getRut()).isPresent() || jugadorDAO.existePorRut(jugador.getRut())) {
             throw new ReglaNegocioException("Ya existe un jugador registrado con el RUT " + jugador.getRut() + ".");
         }
         jugadorDAO.insertar(jugador);

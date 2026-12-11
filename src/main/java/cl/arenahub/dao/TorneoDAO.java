@@ -8,6 +8,7 @@ import cl.arenahub.model.TorneoRelampago;
 import cl.arenahub.model.enums.EstadoTorneo;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface TorneoDAO {
 
@@ -19,7 +20,7 @@ public interface TorneoDAO {
 
     List<Torneo> obtenerPorJugador(String rutJugador) throws PersistenciaException;
 
-    Torneo buscarPorCodigo(String codigo) throws PersistenciaException;
+    Optional<Torneo> buscarPorCodigo(String codigo) throws PersistenciaException;
 
     void insertar(Torneo torneo) throws PersistenciaException;
 
