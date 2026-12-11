@@ -21,6 +21,7 @@ import java.sql.SQLException;
 import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 public class TorneoDAOImpl implements TorneoDAO {
 
@@ -116,15 +117,15 @@ public class TorneoDAOImpl implements TorneoDAO {
     }
 
     @Override
-    public Torneo buscarPorCodigo(String codigo) throws PersistenciaException {
+    public Optional<Torneo> buscarPorCodigo(String codigo) throws PersistenciaException {
         try (Connection conexion = ConexionDB.getConnection();
              PreparedStatement sentencia = conexion.prepareStatement(SQL_BUSCAR_POR_CODIGO)) {
             sentencia.setString(1, codigo);
             try (ResultSet resultado = sentencia.executeQuery()) {
                 if (resultado.next()) {
-                    return mapearTorneo(resultado);
+                    return Optional.of(mapearTorneo(resultado));
                 }
-                return null;
+                return Optional.empty();
             }
         } catch (SQLException e) {
             throw new PersistenciaException("No se pudo buscar el torneo " + codigo + ": " + e.getMessage(), e);
@@ -280,25 +281,21 @@ public class TorneoDAOImpl implements TorneoDAO {
             int rondas = resultado.getInt("cantidad_rondas");
             EstadoTorneo estado = EstadoTorneo.valueOf(resultado.getString("estado"));
 
-            switch (tipo) {
-                case TorneoDAO.TIPO_INDIVIDUAL:
-                    return new TorneoIndividual(
-                            codigo, nombre, videojuego, anio, rondas, estado, jugador,
-                            resultado.getInt("elo_minimo"),
-                            ModalidadDesempate.valueOf(resultado.getString("modalidad_desempate")));
-                case TorneoDAO.TIPO_EQUIPOS:
-                    return new TorneoPorEquipos(
-                            codigo, nombre, videojuego, anio, rondas, estado, jugador,
-                            resultado.getInt("integrantes_titulares"),
-                            FormatoLlave.valueOf(resultado.getString("formato_llave")));
-                case TorneoDAO.TIPO_RELAMPAGO:
-                    return new TorneoRelampago(
-                            codigo, nombre, videojuego, anio, rondas, estado, jugador,
-                            resultado.getInt("duracion_maxima_minutos"),
-                            ServidorRegional.valueOf(resultado.getString("servidor_regional")));
-                default:
-                    throw new SQLException("Tipo de torneo desconocido en la base de datos: " + tipo);
-            }
+            return switch (tipo) {
+                case TorneoDAO.TIPO_INDIVIDUAL -> new TorneoIndividual(
+                        codigo, nombre, videojuego, anio, rondas, estado, jugador,
+                        resultado.getInt("elo_minimo"),
+                        ModalidadDesempate.valueOf(resultado.getString("modalidad_desempate")));
+                case TorneoDAO.TIPO_EQUIPOS -> new TorneoPorEquipos(
+                        codigo, nombre, videojuego, anio, rondas, estado, jugador,
+                        resultado.getInt("integrantes_titulares"),
+                        FormatoLlave.valueOf(resultado.getString("formato_llave")));
+                case TorneoDAO.TIPO_RELAMPAGO -> new TorneoRelampago(
+                        codigo, nombre, videojuego, anio, rondas, estado, jugador,
+                        resultado.getInt("duracion_maxima_minutos"),
+                        ServidorRegional.valueOf(resultado.getString("servidor_regional")));
+                default -> throw new SQLException("Tipo de torneo desconocido en la base de datos: " + tipo);
+            };
         } catch (IllegalArgumentException | NullPointerException e) {
             throw new SQLException("Registro de torneo inconsistente en la base de datos: " + e.getMessage(), e);
         }

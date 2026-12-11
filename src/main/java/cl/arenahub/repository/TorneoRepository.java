@@ -17,6 +17,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 
 public class TorneoRepository {
 
@@ -47,17 +48,14 @@ public class TorneoRepository {
         return Collections.unmodifiableList(new ArrayList<>(torneos));
     }
 
-    public Torneo buscarPorCodigo(String codigo) {
+    public Optional<Torneo> buscarPorCodigo(String codigo) {
         if (codigo == null) {
-            return null;
+            return Optional.empty();
         }
         String codigoBuscado = codigo.trim();
-        for (Torneo torneo : torneos) {
-            if (torneo.getCodigo().equalsIgnoreCase(codigoBuscado)) {
-                return torneo;
-            }
-        }
-        return null;
+        return torneos.stream()
+                .filter(torneo -> torneo.getCodigo().equalsIgnoreCase(codigoBuscado))
+                .findFirst();
     }
 
     public List<Torneo> buscarTorneo(String texto) {
@@ -65,26 +63,18 @@ public class TorneoRepository {
     }
 
     public List<Torneo> buscarTorneo(String texto, String claveTipo) {
-        List<Torneo> resultados = new ArrayList<>();
-        for (Torneo torneo : torneos) {
-            if (coincide(torneo, texto, claveTipo)) {
-                resultados.add(torneo);
-            }
-        }
-        return resultados;
+        return torneos.stream()
+                .filter(torneo -> coincide(torneo, texto, claveTipo))
+                .toList();
     }
 
     public List<Torneo> buscarTorneo(Jugador jugador) {
         if (jugador == null) {
             return List.of();
         }
-        List<Torneo> resultados = new ArrayList<>();
-        for (Torneo torneo : torneos) {
-            if (torneo.getJugador().getRut().equalsIgnoreCase(jugador.getRut())) {
-                resultados.add(torneo);
-            }
-        }
-        return resultados;
+        return torneos.stream()
+                .filter(torneo -> torneo.getJugador().getRut().equalsIgnoreCase(jugador.getRut()))
+                .toList();
     }
 
     public boolean coincide(Torneo torneo, String texto, String claveTipo) {
@@ -108,7 +98,7 @@ public class TorneoRepository {
         if (torneo.getEstado() != EstadoTorneo.PROGRAMADO) {
             throw new ValidacionException("Todo torneo nuevo debe iniciar en estado PROGRAMADO.");
         }
-        if (buscarPorCodigo(torneo.getCodigo()) != null || torneoDAO.existePorCodigo(torneo.getCodigo())) {
+        if (buscarPorCodigo(torneo.getCodigo()).isPresent() || torneoDAO.existePorCodigo(torneo.getCodigo())) {
             throw new ReglaNegocioException("Ya existe un torneo con el código " + torneo.getCodigo() + ".");
         }
         verificarReglasDeNegocio(torneo, null);
@@ -155,23 +145,17 @@ public class TorneoRepository {
     }
 
     public int contarActivosPorJugador(String rut) {
-        int cantidad = 0;
-        for (Torneo torneo : torneos) {
-            if (estaActivo(torneo) && torneo.getJugador().getRut().equalsIgnoreCase(rut)) {
-                cantidad++;
-            }
-        }
-        return cantidad;
+        return (int) torneos.stream()
+                .filter(this::estaActivo)
+                .filter(torneo -> torneo.getJugador().getRut().equalsIgnoreCase(rut))
+                .count();
     }
 
     public int contarActivosPorTipo(String claveTipo) {
-        int cantidad = 0;
-        for (Torneo torneo : torneos) {
-            if (estaActivo(torneo) && TorneoDAO.tipoDe(torneo).equals(claveTipo)) {
-                cantidad++;
-            }
-        }
-        return cantidad;
+        return (int) torneos.stream()
+                .filter(this::estaActivo)
+                .filter(torneo -> TorneoDAO.tipoDe(torneo).equals(claveTipo))
+                .count();
     }
 
     public double calcularRecaudacion(Collection<? extends Torneo> coleccion) {
@@ -205,14 +189,11 @@ public class TorneoRepository {
         }
 
         String rut = torneo.getJugador().getRut();
-        int activosDelJugador = 0;
-        for (Torneo otro : torneos) {
-            if (!otro.getCodigo().equals(codigoExcluido)
-                    && estaActivo(otro)
-                    && otro.getJugador().getRut().equalsIgnoreCase(rut)) {
-                activosDelJugador++;
-            }
-        }
+        long activosDelJugador = torneos.stream()
+                .filter(otro -> !otro.getCodigo().equals(codigoExcluido))
+                .filter(this::estaActivo)
+                .filter(otro -> otro.getJugador().getRut().equalsIgnoreCase(rut))
+                .count();
         if (activosDelJugador >= MAX_ACTIVOS_POR_JUGADOR) {
             throw new ReglaNegocioException("R2: el jugador " + torneo.getJugador().getNickname()
                     + " ya tiene " + activosDelJugador + " torneos activos (máximo " + MAX_ACTIVOS_POR_JUGADOR
@@ -220,14 +201,11 @@ public class TorneoRepository {
         }
 
         String claveTipo = TorneoDAO.tipoDe(torneo);
-        int activosDelTipo = 0;
-        for (Torneo otro : torneos) {
-            if (!otro.getCodigo().equals(codigoExcluido)
-                    && estaActivo(otro)
-                    && TorneoDAO.tipoDe(otro).equals(claveTipo)) {
-                activosDelTipo++;
-            }
-        }
+        long activosDelTipo = torneos.stream()
+                .filter(otro -> !otro.getCodigo().equals(codigoExcluido))
+                .filter(this::estaActivo)
+                .filter(otro -> TorneoDAO.tipoDe(otro).equals(claveTipo))
+                .count();
         int limite = limitePorTipo(claveTipo);
         if (activosDelTipo >= limite) {
             throw new ReglaNegocioException("R3: ya existen " + activosDelTipo + " torneos " + torneo.getTipo()
@@ -236,16 +214,12 @@ public class TorneoRepository {
     }
 
     private int limitePorTipo(String claveTipo) {
-        switch (claveTipo) {
-            case TorneoDAO.TIPO_RELAMPAGO:
-                return MAX_RELAMPAGO_ACTIVOS;
-            case TorneoDAO.TIPO_EQUIPOS:
-                return MAX_EQUIPOS_ACTIVOS;
-            case TorneoDAO.TIPO_INDIVIDUAL:
-                return MAX_INDIVIDUAL_ACTIVOS;
-            default:
-                throw new ValidacionException("Tipo de torneo no soportado: " + claveTipo);
-        }
+        return switch (claveTipo) {
+            case TorneoDAO.TIPO_RELAMPAGO -> MAX_RELAMPAGO_ACTIVOS;
+            case TorneoDAO.TIPO_EQUIPOS -> MAX_EQUIPOS_ACTIVOS;
+            case TorneoDAO.TIPO_INDIVIDUAL -> MAX_INDIVIDUAL_ACTIVOS;
+            default -> throw new ValidacionException("Tipo de torneo no soportado: " + claveTipo);
+        };
     }
 
     private boolean estaActivo(Torneo torneo) {
@@ -271,11 +245,8 @@ public class TorneoRepository {
     }
 
     private Torneo obtenerExistente(String codigo) {
-        Torneo torneo = buscarPorCodigo(codigo);
-        if (torneo == null) {
-            throw new ReglaNegocioException("No existe un torneo con el código " + codigo + ".");
-        }
-        return torneo;
+        return buscarPorCodigo(codigo)
+                .orElseThrow(() -> new ReglaNegocioException("No existe un torneo con el código " + codigo + "."));
     }
 
     private int posicionDe(String codigo) {

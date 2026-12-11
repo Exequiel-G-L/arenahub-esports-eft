@@ -11,6 +11,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 public class JugadorDAOImpl implements JugadorDAO {
 
@@ -45,15 +46,15 @@ public class JugadorDAOImpl implements JugadorDAO {
     }
 
     @Override
-    public Jugador buscarPorRut(String rut) throws PersistenciaException {
+    public Optional<Jugador> buscarPorRut(String rut) throws PersistenciaException {
         try (Connection conexion = ConexionDB.getConnection();
              PreparedStatement sentencia = conexion.prepareStatement(SQL_BUSCAR_POR_RUT)) {
             sentencia.setString(1, rut);
             try (ResultSet resultado = sentencia.executeQuery()) {
                 if (resultado.next()) {
-                    return mapearJugador(resultado);
+                    return Optional.of(mapearJugador(resultado));
                 }
-                return null;
+                return Optional.empty();
             }
         } catch (SQLException e) {
             throw new PersistenciaException("No se pudo buscar al jugador " + rut + ": " + e.getMessage(), e);

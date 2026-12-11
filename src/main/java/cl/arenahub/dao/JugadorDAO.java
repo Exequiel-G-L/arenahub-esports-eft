@@ -4,12 +4,13 @@ import cl.arenahub.exception.PersistenciaException;
 import cl.arenahub.model.Jugador;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface JugadorDAO {
 
     List<Jugador> obtenerTodos() throws PersistenciaException;
 
-    Jugador buscarPorRut(String rut) throws PersistenciaException;
+    Optional<Jugador> buscarPorRut(String rut) throws PersistenciaException;
 
     void insertar(Jugador jugador) throws PersistenciaException;
 

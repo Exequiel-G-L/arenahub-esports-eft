@@ -10,10 +10,15 @@ import cl.arenahub.model.enums.EstadoTorneo;
 import cl.arenahub.repository.JugadorRepository;
 import cl.arenahub.repository.TorneoRepository;
 import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
+import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
+import javafx.collections.transformation.FilteredList;
+import javafx.collections.transformation.SortedList;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
 import javafx.scene.Parent;
@@ -49,7 +54,7 @@ public class MainController {
     private static final Locale LOCALE_CL = Locale.forLanguageTag("es-CL");
 
     private final ObservableList<Torneo> torneosObservable = FXCollections.observableArrayList();
-    private final ObservableList<Torneo> torneosFiltrados = FXCollections.observableArrayList();
+    private final FilteredList<Torneo> torneosFiltrados = new FilteredList<>(torneosObservable, torneo -> true);
 
     @FXML
     private TextField txtBuscar;
@@ -151,10 +156,13 @@ public class MainController {
         txtBuscar.textProperty().addListener((observable, anterior, nuevo) -> aplicarFiltro());
         cmbFiltroTipo.valueProperty().addListener((observable, anterior, nuevo) -> aplicarFiltro());
 
+        torneosFiltrados.addListener((ListChangeListener<Torneo>) cambio -> actualizarIndicadores());
     }
 
     private void configurarTabla() {
-        tblTorneos.setItems(torneosFiltrados);
+        SortedList<Torneo> torneosOrdenados = new SortedList<>(torneosFiltrados);
+        torneosOrdenados.comparatorProperty().bind(tblTorneos.comparatorProperty());
+        tblTorneos.setItems(torneosOrdenados);
         tblTorneos.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
         tblTorneos.setPlaceholder(new Label("No hay torneos que coincidan con la búsqueda."));
 
@@ -170,9 +178,13 @@ public class MainController {
     }
 
     private void configurarBotones() {
-        tblTorneos.getSelectionModel().selectedItemProperty().addListener(
-                (observable, anterior, nuevo) -> actualizarBotones());
-        actualizarBotones();
+        BooleanBinding sinSeleccion = tblTorneos.getSelectionModel().selectedItemProperty().isNull();
+        btnEditar.disableProperty().bind(sinSeleccion);
+        btnEliminar.disableProperty().bind(sinSeleccion);
+        btnAvanzarEstado.disableProperty().bind(Bindings.createBooleanBinding(() -> {
+            Torneo seleccionado = tblTorneos.getSelectionModel().getSelectedItem();
+            return seleccionado == null || seleccionado.getEstado() == EstadoTorneo.FINALIZADO;
+        }, tblTorneos.getSelectionModel().selectedItemProperty()));
     }
 
     private void cargarDatosIniciales() {
@@ -180,7 +192,6 @@ public class MainController {
             jugadorRepository.cargar();
             torneoRepository.cargar();
             torneosObservable.setAll(torneoRepository.listar());
-            aplicarFiltro();
             lblMensaje.setText("Datos cargados desde MySQL.");
         } catch (PersistenciaException e) {
             LOGGER.log(Level.SEVERE, "No se pudieron cargar los datos iniciales", e);
@@ -311,40 +322,26 @@ public class MainController {
     private void aplicarFiltro() {
         String texto = txtBuscar.getText();
         String claveTipo = TorneoRepository.claveTipoDesdeEtiqueta(cmbFiltroTipo.getValue());
-        torneosFiltrados.clear();
-        for (Torneo torneo : torneosObservable) {
-            if (torneoRepository.coincide(torneo, texto, claveTipo)) {
-                torneosFiltrados.add(torneo);
-            }
-        }
-        actualizarIndicadores();
+        torneosFiltrados.setPredicate(torneo -> torneoRepository.coincide(torneo, texto, claveTipo));
     }
 
     private void recargarTabla(String codigoASeleccionar) {
         torneosObservable.setAll(torneoRepository.listar());
-        aplicarFiltro();
+        actualizarIndicadores();
         if (codigoASeleccionar != null) {
-            for (Torneo torneo : torneosFiltrados) {
-                if (torneo.getCodigo().equals(codigoASeleccionar)) {
+            torneosObservable.stream()
+                    .filter(torneo -> torneo.getCodigo().equals(codigoASeleccionar))
+                    .findFirst()
+                    .ifPresent(torneo -> {
                         tblTorneos.getSelectionModel().select(torneo);
                         tblTorneos.scrollTo(torneo);
-                    break;
-                }
-            }
+                    });
         }
     }
 
     private void actualizarIndicadores() {
         lblTotalTorneos.setText(String.valueOf(torneosFiltrados.size()));
         lblRecaudacionTotal.setText(formatearMonto(torneoRepository.calcularRecaudacion(torneosFiltrados)));
-    }
-
-    private void actualizarBotones() {
-        Torneo seleccionado = tblTorneos.getSelectionModel().getSelectedItem();
-        boolean sinSeleccion = seleccionado == null;
-        btnEditar.setDisable(sinSeleccion);
-        btnEliminar.setDisable(sinSeleccion);
-        btnAvanzarEstado.setDisable(sinSeleccion || seleccionado.getEstado() == EstadoTorneo.FINALIZADO);
     }
 
     private Torneo obtenerSeleccion() {
@@ -367,18 +364,12 @@ public class MainController {
     }
 
     private String formatearEstado(EstadoTorneo estado) {
-        switch (estado) {
-            case PROGRAMADO:
-                return "Programado";
-            case EN_INSCRIPCION:
-                return "En inscripción";
-            case EN_CURSO:
-                return "En curso";
-            case FINALIZADO:
-                return "Finalizado";
-            default:
-                return estado.name();
-        }
+        return switch (estado) {
+            case PROGRAMADO -> "Programado";
+            case EN_INSCRIPCION -> "En inscripción";
+            case EN_CURSO -> "En curso";
+            case FINALIZADO -> "Finalizado";
+        };
     }
 
     private String formatearMonto(double monto) {
