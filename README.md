@@ -1,15 +1,15 @@
 # ArenaHub Esports
 
-Aplicación de escritorio para gestionar torneos de esports y los jugadores que los organizan.
-Proyecto de la Evaluación Final Transversal DSY1102.
+Aplicación de escritorio para gestionar torneos de esports y los jugadores que los organizan,
+desarrollada para la Evaluación Final Transversal DSY1102.
 
-Java 21, JavaFX 21, Maven y MySQL 8.
+Tecnologías: Java 21, JavaFX 21, Maven y MySQL 8.
 
-## Ejecutar
+## Cómo ejecutarla
 
-1. Crear la base de datos con `database/schema.sql`.
-2. Si tu MySQL no usa root sin clave, definir `ARENAHUB_DB_USER` y `ARENAHUB_DB_PASSWORD`.
-3. `mvn clean compile` y `mvn javafx:run`.
+1. Crear la base de datos ejecutando `database/schema.sql`.
+2. Si tu MySQL no usa root sin clave, cambiar `USUARIO` y `CLAVE` en `util/ConexionDB.java`.
+3. Ejecutar la clase `cl.arenahub.Launcher` o el comando `mvn javafx:run`.
 
 ## Integrantes
 
