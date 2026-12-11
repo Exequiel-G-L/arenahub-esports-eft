@@ -1,0 +1,67 @@
+ARENAHUB ESPORTS - DESCRIPCIÓN DEL MODELO ENTIDAD-RELACIÓN (MER)
+Base de datos: arenahub_db (MySQL 8, motor InnoDB)
+
+======================================================================
+ENTIDAD 1: JUGADOR   (tabla: jugadores)
+======================================================================
+Atributos:
+  - rut              VARCHAR(12)   PK. Formato chileno sin puntos y con guion (ej: 12345678-5).
+  - nombre_completo  VARCHAR(100)  Obligatorio.
+  - nickname         VARCHAR(30)   Obligatorio.
+  - telefono         CHAR(9)       Obligatorio, exactamente 9 dígitos numéricos.
+
+Clave primaria : rut
+Claves foráneas: ninguna
+
+======================================================================
+ENTIDAD 2: TORNEO   (tabla: torneos)
+======================================================================
+Atributos comunes:
+  - codigo            VARCHAR(10)   PK. Inmutable una vez creado.
+                                    INDIVIDUAL / EQUIPOS : 3 letras + 3 números (ej: VAL101, LOL204)
+                                    RELAMPAGO            : 2 letras + 4 números (ej: RL2026)
+  - tipo_torneo       VARCHAR(10)   Discriminador: INDIVIDUAL | EQUIPOS | RELAMPAGO.
+  - nombre            VARCHAR(100)  Obligatorio.
+  - videojuego        VARCHAR(20)   VALORANT | LEAGUE_OF_LEGENDS | COUNTER_STRIKE_2 | ROCKET_LEAGUE.
+  - anio_realizacion  INT           Entre 2020 y 2026.
+  - cantidad_rondas   INT           Entre 1 y 15.
+  - estado            VARCHAR(15)   PROGRAMADO | EN_INSCRIPCION | EN_CURSO | FINALIZADO
+                                    (orden estricto; por defecto PROGRAMADO).
+  - rut_jugador       VARCHAR(12)   FK -> jugadores.rut.
+
+Atributos específicos (NULL cuando no corresponden al tipo):
+  - TorneoIndividual : elo_minimo (0-3000), modalidad_desempate (MUERTE_SUBITA | DIFERENCIA_PUNTOS | TIEMPO)
+  - TorneoPorEquipos : integrantes_titulares (5-7), formato_llave (ELIMINACION_DIRECTA | DOBLE_ELIMINACION | FASE_GRUPOS)
+  - TorneoRelampago  : duracion_maxima_minutos (10-45), servidor_regional (LAS | LAN | BR)
+
+Clave primaria : codigo
+Claves foráneas: rut_jugador -> jugadores.rut (ON UPDATE CASCADE, ON DELETE RESTRICT)
+
+Nota de normalización (3FN): cada atributo depende únicamente de la clave
+(codigo). Los atributos específicos dependen del codigo del torneo; el tipo
+solo indica cuáles aplican. Los datos del jugador no se repiten en torneos:
+se referencian por rut_jugador.
+
+======================================================================
+RELACIÓN
+======================================================================
+JUGADOR (1) ----- organiza / es capitán de ----- (N) TORNEO
+
+  - Un JUGADOR puede estar asociado a cero o muchos TORNEOS     (1 : N, lado "N" opcional).
+  - Un TORNEO pertenece a exactamente un JUGADOR                (obligatorio, mínimo 1 y máximo 1).
+  - Cardinalidad: Jugador 1 --- 0..N Torneo.
+  - Un jugador no puede eliminarse mientras tenga torneos (ON DELETE RESTRICT).
+
+======================================================================
+REGLAS DE NEGOCIO (aplicadas en la capa Repository, no en SQL)
+======================================================================
+  - R2: máximo 3 torneos activos (estado <> FINALIZADO) por jugador.
+  - R3: máximo 4 TorneoRelampago, 8 TorneoPorEquipos y 12 TorneoIndividual
+        no finalizados simultáneamente.
+
+======================================================================
+GUÍA PARA EL DIAGRAMA (notación pata de gallo)
+======================================================================
+  [jugadores] ||--o{ [torneos]
+  jugadores: PK rut
+  torneos  : PK codigo, FK rut_jugador
